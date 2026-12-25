@@ -1,0 +1,3 @@
+#!/bin/sh
+# never the real screen: what was asked is written to a file
+printf "%s %s\n" "$(basename "$0")" "$*" >> "${ERRAND_SOUND:-/dev/null}"

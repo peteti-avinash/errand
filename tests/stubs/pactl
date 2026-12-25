@@ -1,0 +1,7 @@
+#!/bin/sh
+# never the real sound of the computer: what is set is written to a file, and the level is always 40%
+case "$1" in
+  get-sink-volume) echo "Volume: front-left: 26214 /  40% / -23.88 dB,   front-right: 26214 /  40% / -23.88 dB" ;;
+  get-sink-mute) echo "Mute: no" ;;
+  *) printf "%s\n" "$*" >> "${ERRAND_SOUND:-/dev/null}" ;;
+esac
