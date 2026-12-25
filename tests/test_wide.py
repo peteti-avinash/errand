@@ -159,3 +159,15 @@ def test_what_changed_since_the_model_learned(text, yes):
 def test_a_quiz_leaves_out_the_offer():
     assert without_offers("Bonjour, merci.\n\nSay them out loud.\nShall I make a 6-week plan? And shall I look up courses?") == "Bonjour, merci.\n\nSay them out loud."
     assert without_offers("Shall I compare thee\nto a summer's day") == "Shall I compare thee\nto a summer's day"
+
+
+@pytest.mark.parametrize("text,yes", [("**Shimla**: Neither website gives prices for the listed items, so no cost figures could decide which is cheapest.", True), ("**Goa**: rooms cost ₹900 there; neither page gives the price of food.", False), ("**Goa**: it is the closest one to the sea.", False)])
+def test_a_winner_without_a_reason_is_none(text, yes):
+    from errand.agent.loop import undecided
+    assert undecided(text) == yes
+
+
+def test_names_in_a_list_of_places():
+    from errand.agent.loop import a_sentence, bare_name
+    assert a_sentence("Whether the plan is to celebrate Christmas with family, enjoy a romantic holiday, explore") and not a_sentence("When Harry Met Sally") and not a_sentence("Shimla and Manali in Himachal for winter wonderland")
+    assert bare_name("Goa for Christmas celebrations by the beach") == "Goa" and bare_name("Best for families") == "Best for families" and bare_name("Shillong") == "Shillong"

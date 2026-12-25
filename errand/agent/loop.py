@@ -158,6 +158,22 @@ def not_here(a: str) -> bool:
     return len(a) < 2 or "NOT HERE" in a.upper() or re.search(r"\b(?:text|page|website|site|list|results?|information|articles?)s? (?:above |below |provided |given )?(?:do(?:es)?(?: not|n['’]t) (?:\w+ )?(?:show|say|mention|contain|state|hold|give|list|include|tell|specify|provide|have)|has no|have no|gives no)\b|\b(?:is|are) not (?:mentioned|shown|stated|given|listed|specified|provided) (?:in|on|here)\b", a[:220], re.I) is not None
 
 
+def a_sentence(name: str) -> bool:
+    """"Whether the plan is to celebrate with family, enjoy a romantic holiday, …" is the start of an article, and no place to visit."""
+    return re.match(r"\W*(?:whether|if|when|while|although|though|because|since|as you|from .{3,40} to)\s", name, re.I) is not None and len(name.split()) > 7 or len(name.split()) > 18
+
+
+def bare_name(name: str) -> str:
+    """"Goa for Christmas celebrations by the beach" and "Goa" are one place."""
+    head = re.split(r"\s+for\s+", name, maxsplit=1)[0]
+    return head if len(head) > 2 and not re.match(r"\W*(?:best|top|good|great|ideal|perfect|\d+)\b", head, re.I) else name
+
+
+def undecided(a: str) -> bool:
+    """"**Shimla**: neither website gives prices, so nothing decides which is cheapest" names a winner and says that there is none."""
+    return not re.search(r"\d", a) and re.search(r"\bneither\b[^.]{0,40}\b(?:gives?|says?|shows?|mentions?|states?|lists?|has|have|provides?|names?)\b|\bnothing (?:was|is|here) (?:provided|given|said|stated)|\b(?:could|can) (?:not )?decide\b|\bcannot be (?:compared|decided|determined)\b", a, re.I) is not None
+
+
 PRICE = re.compile(r"(?:[₹$€£]|\bRs\.?|\bINR)\s?(\d[\d,]*(?:\.\d+)?)(?![\d,…]|\.\d|\.\.)(?!\s*(?:/|per\b|off\b|cashback|discount|x\b|a month|monthly|p\.?m))", re.I)
 
 
@@ -1688,7 +1704,7 @@ class Run:
         a = r["answer"].strip()
         named = bare(m[1]) if (m := re.search(r"\*\*(.+?)\*\*", a)) else ""
         hit = next((x["name"] for x in links if len(named) > 3 and (named in bare(x["name"]) or bare(x["name"]) in named)), "")
-        if not hit or not_here(a) or not {n for n in numbers(a) if len(n) > 2} <= self.seen | numbers(" ".join(x["name"] for x in links)):
+        if not hit or not_here(a) or undecided(a) or not {n for n in numbers(a) if len(n) > 2} <= self.seen | numbers(" ".join(x["name"] for x in links)):
             return
         key = bare(hit)[:14]
         said = lambda names, text: names == [hit] and any(w in text for w in want) or any(w in text[k.start():k.start() + 2500] for k in re.finditer(re.escape(key), text) for w in want)
@@ -2099,7 +2115,7 @@ class Run:
             self.seen |= numbers(t)
         if len(told := [n for n in self.named if not SHOPS.search(n[0])]) >= 5 and not SHOPS.search(f"{words} {q}"):
             self.named = told
-        self.named = [n for n in self.named if not HEADING.match(n[1])]
+        self.named = [n for n in self.named if not HEADING.match(n[1]) and not a_sentence(n[1])]
         if len(self.named) >= 5:  # the articles name things and say why: the model only chooses, the words stay theirs
             rows = "\n".join(f"{i}: {h} | {t[:110]} ({s})" for i, (s, h, t, _) in enumerate(self.named[:75], 1)).replace(">>>", "")
             r = await self.think([{"role": "system", "content": CHOOSE_SIX}, {"role": "user", "content": f"The request: {words}\n<<<\n{rows}\n>>>"}], BEST, 260)
@@ -2107,14 +2123,15 @@ class Run:
             for i in r["numbers"]:
                 if 0 < i <= len(self.named) and len(got) < 6:
                     s, h, t, u = self.named[i - 1]
-                    got.setdefault(" ".join(sorted(re.findall(r"\w+", tidy_name(h).casefold()))), (s, tidy_name(h)[:90], t, u))
+                    got.setdefault(" ".join(sorted(re.findall(r"\w+", bare_name(tidy_name(h)).casefold()))), (s, tidy_name(h)[:90], t, u))
             if len(got := list(got.values())) >= 3:
                 self.links = [{"name": h, "url": u} for _, h, _, u in got]
                 self.sources = [{"site": s, "url": u} for s, u, *_ in more]
                 why, (s, h, t, _) = " ".join(str(r.get("why") or "").split()), got[0]
                 why = re.sub(r",\s*(?:providing|offering|making|giving|ensuring|delivering|which makes|perfect|ideal)\b.*$", ".", why)
+                plural = re.match(r"It (?:are|were|have)\b", why) is not None  # "It are the ideal picks", about two towns
                 true = 15 < len(why) < 320 and re.match(r"It(?:['’]s)?\s+[a-z]", why) is not None and grounded(FILLING.sub(" ", why), f"{h} {t} {words}") >= 0.6 and {n for n in numbers(why) if len(n) > 1} <= numbers(f"{h} {t} {words}")  # its reason must stand in the line it is about
-                raise Finished("done", (f"My pick is **{h}**. {why}\n\n" if true else "") + "\n".join(f"{i}. **{h}**: {first_sentence(t)} ({s})" for i, (s, h, t, _) in enumerate(got, 1)) + f"\n\nI read {', '.join(s for s, *_ in more)}.")
+                raise Finished("done", (f"My pick is **{h}**. {'They' + why[2:] if plural else why}\n\n" if true else "") + "\n".join(f"{i}. **{h}**: {first_sentence(t)} ({s})" for i, (s, h, t, _) in enumerate(got, 1)) + f"\n\nI read {', '.join(s for s, *_ in more)}.")
         text = "" if len(more) > 1 else text  # a search engine's own summary would win over the articles
         found = "".join(f"What {site} says:\n<<<\n{t.replace('>>>', '')}\n>>>\n" for site, _, _, t in more) + f"A list of search results:\n<<<\n{passages(text, words, 1500 if more else 7000).replace('>>>', '')}\n>>>" + (f"\nThe AI answer that {engine} shows for this search. It is often right and sometimes wrong. Use it, but where it differs from the texts above, they count:\n<<<\n{said}\n>>>" if said else "")
         if said:
