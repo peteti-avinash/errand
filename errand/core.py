@@ -25,7 +25,7 @@ from .agent.loop import WALLED, Run, engines
 from .agent.gate import COMMIT_URL
 from .browser.sites import site_of, is_search
 from .agent.mixed import typed
-from .agent.tools import apart, would_look, NO_SEARCHING, no_repeats, ONE_LIST, ONE_TABLE, FROM_MEMORY, MEMORY_CHIP, TRIP_NOTE, settles, looks_up, only_a_plan, from_the_head, learns, LEARN_NOTE, REVIEWS, fact_after, ABOUT_ME, HELP, HELP_TRY, MORE_ABOUT, helps_with, link, BRIEF, among, home, compares, door, open_search, outdated, wish, ASKED_OF, CALCULATE, FILES, ONE_PART, about_the_file, SWITCH, THING, about_the_thing, another_matter, fitting, wants_the_web, asks, its_own, recommends, wants_news, ABOUT_IT, AFTER, LOGIN, NEXT_STEP, TOOLS, WHICH_ONE, carries_on, from_user, for_the_browser, made_up, new_prices, next_fact, chosen, lines_of, of_no_use, refines, JOIN, JOINED, needs_looking_up, nudge, plain_fact, offered, promised, right_days, says_it_remembered, subject, system_prompt, tidied, BACK, IT_BACK, WHOLE, said_once, sums_up
+from .agent.tools import CHANGED, without_offers, apart, would_look, NO_SEARCHING, no_repeats, ONE_LIST, ONE_TABLE, FROM_MEMORY, MEMORY_CHIP, TRIP_NOTE, settles, looks_up, only_a_plan, from_the_head, learns, LEARN_NOTE, REVIEWS, fact_after, ABOUT_ME, HELP, HELP_TRY, MORE_ABOUT, helps_with, link, BRIEF, among, home, compares, door, open_search, outdated, wish, ASKED_OF, CALCULATE, FILES, ONE_PART, about_the_file, SWITCH, THING, about_the_thing, another_matter, fitting, wants_the_web, asks, its_own, recommends, wants_news, ABOUT_IT, AFTER, LOGIN, NEXT_STEP, TOOLS, WHICH_ONE, carries_on, from_user, for_the_browser, made_up, new_prices, next_fact, chosen, lines_of, of_no_use, refines, JOIN, JOINED, needs_looking_up, nudge, plain_fact, offered, promised, right_days, says_it_remembered, subject, system_prompt, tidied, BACK, IT_BACK, WHOLE, said_once, sums_up
 from .browser.session import KEEP, Browser, BrowserError
 from .db import DB
 from .learn import builder
@@ -663,6 +663,9 @@ class Core:
                     return self.add_message(chat_id, "assistant", text, model=rep.model, provider=rep.provider, local=True, tokens=rep.input + rep.output, **self._slow(rep.provider, time.time() - began, rep.model), **({"loop": loop} if loop else {}))
             if lang := typed(last, [m["content"] for m in history[:-1] if m["role"] == "user"][-1:]):  # "naku oka joke cheppu" got an English joke
                 msgs.append({"role": "user", "content": f"(Note from the app, not the user: they write {lang} in English letters. Answer in simple everyday {lang}, also in English letters, not in English. A joke or a story has to be one that works in {lang}.)"})
+            for rx, now in CHANGED:
+                if rx.search(last) or len(last) < 40 and before and rx.search(before[-1]["content"][:400]):
+                    msgs.append({"role": "user", "content": f"(Note from the app, not the user: what you learned about this is out of date. As it is now: {now} Use this where it matters, without mentioning the note.)"})
             if span := timed.wanted(last):
                 msgs.append({"role": "user", "content": timed.note(span)})
             wrote: list[str] = []
@@ -945,7 +948,7 @@ class Core:
         if rows:
             source = self._files_message(z["about"] or last, rows)[0]["content"].rpartition("\n\nThe user says:")[0]
         elif not z["about"]:
-            source = next((m["content"] for m in reversed(before) if m["role"] == "assistant" and len(m["content"]) > 200 and not m["meta"].get("error")), "")
+            source = without_offers(next((m["content"] for m in reversed(before) if m["role"] == "assistant" and len(m["content"]) > 200 and not m["meta"].get("error")), ""))
             if not source:
                 self.add_message(chat_id, "assistant", "What should the quiz be about?", tries=["Quiz me on the solar system", "Quiz me on Indian history", "Quiz me on everyday English"])
                 return

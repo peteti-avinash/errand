@@ -544,6 +544,20 @@ def no_repeats(text: str, short: bool = False) -> str:
     return "\n".join(out)
 
 
+# What models learned, and what has changed since. Only things that are settled, asked often, and wrong in most answers.
+CHANGED = [(re.compile(r"\bgst\b.*\b(?:rates?|slabs?|percent\w*|explain\w*|what|how|mean\w*|words?)\b|\b(?:rates?|slabs?|explain|what|how|tell me about)\b.*\bgst\b", re.I),
+            "Since 22 September 2025, India's GST has two main rates, 5% and 18%, and 40% for luxury and harmful goods such as big cars and sugary drinks. The old 12% and 28% slabs were given up. Many foods, life-saving medicines and personal life and health insurance are at 0%.")]
+_OFFERS = re.compile(r"^\W*(?:shall I|should I|would you like|do you want|want me to|want (?:one|some|more|another)|let me know|tell me (?:if|which|and)|just (?:ask|tell)|if you (?:want|like)|and shall I)\b.*$", re.I)
+
+
+def without_offers(text: str) -> str:
+    """An answer without the offer at its end. A quiz about five French words asked what "the text" had offered to make."""
+    lines = text.rstrip().split("\n")
+    while lines and (not lines[-1].strip() or _OFFERS.match(lines[-1])):
+        lines.pop()
+    return "\n".join(lines)
+
+
 def nudge(text: str) -> list[dict]:
     """A reminder right after a question that sounds recent. Models otherwise answer from memory that is a year or more old."""
     if not FRESH.search(text):
@@ -1226,9 +1240,12 @@ def fitting(text: str, question: str, tokens: int) -> tuple[str, bool]:
     return head + (condensed(text, size) if sums_up(question) or len(subject(question)) < 1 else passages(text, question, size)), True
 
 
+_LEAVE = re.compile(_LEAD + r"(?:cancel|end|stop|turn off)\s+(?:my|our|the)\s+(?:[\w+]+\s+){1,3}(?:subscription|membership|auto[- ]?renew\w*|free trial|trial)\b", re.I)  # that is an errand, not a lesson in how to do it
+
+
 def for_the_browser(text: str) -> bool:
     """"Open youtube", "search youtube for ...", "distance from ...": no model has to decide whether that needs the browser."""
-    return len(text) <= 300 and (looks_up(text) or rail.read(text) is not None or bool(open_search(text)[0]) or bool(to_play(text)) or _PLAY_AT.match(text) is not None or price_in_shops(text) is not None or re.match(_LEAD + rf"(?:open|go to|visit|launch)\s+(?:up\s+)?(?:the\s+|my\s+)?{_SITE}\b(?!\s+(?:account|password|settings?)\b)", text, re.I) is not None)
+    return len(text) <= 300 and (_LEAVE.search(text) is not None or looks_up(text) or rail.read(text) is not None or bool(open_search(text)[0]) or bool(to_play(text)) or _PLAY_AT.match(text) is not None or price_in_shops(text) is not None or re.match(_LEAD + rf"(?:open|go to|visit|launch)\s+(?:up\s+)?(?:the\s+|my\s+)?{_SITE}\b(?!\s+(?:account|password|settings?)\b)", text, re.I) is not None)
 
 
 JUDGE = re.compile(r"\b(?:best|nicest|funniest|good|nice|popular|relevant|most \w+|(?:top|highest|best)[- ]rated|newest|latest|longest|shortest|cheapest)\b", re.I)

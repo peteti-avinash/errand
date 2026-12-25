@@ -6,7 +6,7 @@ import pytest
 
 from errand import facts, flights, here, loops, shoplist, totals, tubename, versus, weather
 from errand.agent.mixed import typed
-from errand.agent.tools import apart, meal, price_in_shops, recommends, tidied
+from errand.agent.tools import CHANGED, apart, for_the_browser, meal, price_in_shops, recommends, tidied, without_offers
 
 NOW = dt.datetime(2026, 12, 26, 1, 20)
 MONTHLY, DAILY = {"every": 30 * 86400, "at": "09:00", "day": "m1"}, {"every": 86400, "at": "08:00", "day": None}
@@ -144,3 +144,18 @@ async def test_a_busy_wikipedia_is_no_crash():
 
 def test_the_fact_reader_takes_the_whole_question():
     assert facts.read("What is the population of Canberra?")["x"].casefold() == "canberra"
+
+
+@pytest.mark.parametrize("text,yes", [("cancel my netflix subscription", True), ("turn off my amazon prime auto renewal", True), ("how do i cancel my netflix subscription", False), ("cancel my appointment", False), ("stop the timer", False)])
+def test_ending_a_subscription_is_an_errand(text, yes):
+    assert for_the_browser(text) == yes
+
+
+@pytest.mark.parametrize("text,yes", [("explain gst in simple words", True), ("what is the gst on phones", True), ("gst rates", True), ("my gst number is lost", False)])
+def test_what_changed_since_the_model_learned(text, yes):
+    assert any(rx.search(text) for rx, _ in CHANGED) == yes
+
+
+def test_a_quiz_leaves_out_the_offer():
+    assert without_offers("Bonjour, merci.\n\nSay them out loud.\nShall I make a 6-week plan? And shall I look up courses?") == "Bonjour, merci.\n\nSay them out loud."
+    assert without_offers("Shall I compare thee\nto a summer's day") == "Shall I compare thee\nto a summer's day"
