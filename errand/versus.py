@@ -214,7 +214,7 @@ async def look_up(c: httpx.AsyncClient, name: str) -> dict | None:
     if (had := _KEPT.get(name.casefold())) and time.time() - had[0] < 6 * 3600:
         return had[1]
     r = await c.get(URL, params={"action": "query", "list": "search", "srsearch": name, "srlimit": "8", "format": "json"})
-    for title in fitting([x["title"] for x in r.raise_for_status().json()["query"]["search"]], name)[:2]:
+    for title in fitting([x["title"] for x in r.raise_for_status().json().get("query", {}).get("search", [])], name)[:2]:
         r = await c.get(URL, params={"action": "parse", "page": title, "prop": "text", "format": "json", "redirects": "1"})
         rows, text, tables = box(r.raise_for_status().json()["parse"]["text"]["*"])
         if "System-on-chip" in rows and (_parts(title)[1] == _parts(name)[1] or tells_of(rows, name)):  # phones and tablets, whose rows are known

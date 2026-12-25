@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import parse_qs, quote_plus, unquote_plus, urlsplit
 
-from .. import buys, cinema, exam, files, metals, rail, shoplist, studio, video
+from .. import buys, cinema, exam, files, flights, metals, rail, shoplist, studio, video
 from ..learn.ways import HARD
 from ..learn.lessons import flat, is_unwanted, unwanted, wanted
 from ..browser.session import BrowserError, PWError, Snap, to_url
@@ -2197,6 +2197,34 @@ class Run:
             self.sources = [{"site": self.snap.site, "url": self.snap.url}]
             raise Finished("done", f"{said}\n\nFrom Goodreturns, just now.")
 
+    async def by_hotel(self, q: dict) -> None:
+        """"Hotels in Goa under 3000 for 2 nights": Booking.com's own list with all of it filled in. It ran for five minutes through forms, and had nothing to say."""
+        url = flights.rooms(q, "INR" if home() == "in" else "USD")
+        if self.b.test_map and host_of(url) not in self.b.test_map:
+            return
+        text, end = await self.known_page(url), time.monotonic() + 7
+        while text and len(PRICE.findall(text)) < 4 and time.monotonic() < end:
+            await asyncio.sleep(.6)
+            text = await self.b.read(60000)
+        if text and len(PRICE.findall(text)) > 3:
+            return  # the list is open: it is read like any other page
+        self.links = [{"name": f"Booking.com: {flights.called_stay(q)}", "url": url}]
+        raise Finished("done", f"Booking.com {'shows me an empty list' if text else 'does not let me in'}, as it often does with programs, so I cannot compare prices for you. The search is filled in, so you only have to open it:\n\n**[Booking.com: {flights.called_stay(q)}]({url})**\n\nTell me the names you like, and I look up what guests say about them.")
+
+    async def by_flight(self, q: dict) -> None:
+        """"Flights from Hyderabad to Goa next Friday": Google's search with all of it filled in. If it lets nobody in without a check, the address is the answer."""
+        url = flights.address(q, "INR" if home() == "in" else "USD")
+        if self.b.test_map and host_of(url) not in self.b.test_map:
+            return
+        text, end = await self.known_page(url), time.monotonic() + 8
+        while text and len(PRICE.findall(text)) < 4 and time.monotonic() < end:
+            await asyncio.sleep(.6)
+            text = await self.b.read(60000)
+        if text and len(PRICE.findall(text)) > 3:
+            return  # the list is open: it is read like any other page
+        self.links = [{"name": f"Google Flights: {flights.called(q)}", "url": url}]
+        raise Finished("done", f"I cannot read the prices: Google Flights {'shows me no list' if text else 'wants a check that a person is there'}. The search is filled in, so you only have to open it:\n\n**[Google Flights: {flights.called(q)}]({url})**\n\nWrite “open it”, and it opens in the browser here. If a check appears, do it yourself, and I carry on from the list.")
+
     async def by_cinema(self, q: dict) -> None:
         """"Movies running in Hyderabad", "showtimes for Dada near Kukatpally". The address of a film with the city in it also tells the site which city is meant."""
         if not q["city"]:
@@ -2499,6 +2527,8 @@ class Run:
         for g, title, full in await self.b.results():
             if self.unwanted(url := self.b.links.get(g, ""), full):
                 continue
+            if re.match(r"search news about\b", title, re.I):  # Bing's own links to other headlines, which had nothing to do with biryani in Vizag
+                continue
             if own and site_of(host_of(url)) == own and not re.search(r"/(?:ck|url|l|aclk|news|link)\b", urlsplit(url).path):
                 continue  # "About our browser": the search engine's own pages, which are all there is while its check is on
             if not re.search(r"\b(?:sponsored|ad)\b", full[:40], re.I) and not re.match(r"(?:related searches|people also|images? for|videos? for)\b", title, re.I) and title[:28].casefold() not in [t[:28].casefold() for _, t, _ in out]:  # often the same article twice
@@ -2791,6 +2821,10 @@ class Run:
             await self.best_buys(*goods)
         if (t := rail.read(self.words or self.task)) and (home() == "in" or rail.known(t)):
             await self.by_rail(t)
+        if g := flights.read(self.words or self.task):
+            await self.by_flight(g)
+        if g := flights.stay(self.words or self.task):
+            await self.by_hotel(g)
         if home() == "in":
             if g := metals.read(self.words or self.task, self.core._lives()):
                 await self.by_metal(g)

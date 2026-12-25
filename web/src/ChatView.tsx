@@ -147,6 +147,13 @@ export function ChatView({ read, st, chat, msgs, typing, status, steps, send, op
   const asks = st.approvals.filter(a => a.chat === chat), live = run?.id ? steps[run.id] ?? [] : [], plan = (live.find(s => s.kind === 'plan')?.data.steps ?? []) as string[], home = chat === null && !msgs.length
   useLayoutEffect(() => { const t = thread.current; if (t && follow.current) t.scrollTop = t.scrollHeight }, [msgs.length, typing, live.length, asks.length, status, run?.status])  // stays put while you read further up
   const latest = msgs[msgs.length - 1]
+  const wrote = useRef(false)
+  useLayoutEffect(() => { if (typing) wrote.current = true }, [typing])
+  useLayoutEffect(() => {  // a long answer that comes all at once is shown from its beginning, not from its end
+    const t = thread.current, e = latest?.role === 'assistant' && t?.querySelector<HTMLElement>(`article[data-m="${latest.id}"]`), all = wrote.current
+    wrote.current = false
+    if (t && e && !all && follow.current && Date.now() / 1000 - latest!.created < 20 && e.offsetHeight > t.clientHeight * .8) { t.scrollTop += e.getBoundingClientRect().top - t.getBoundingClientRect().top - 14; follow.current = false }
+  }, [latest?.id])
   useLayoutEffect(() => { const t = thread.current; if (t && latest?.role === 'user') { follow.current = true; t.scrollTop = t.scrollHeight } }, [latest?.id])
   useEffect(() => {  // to the message that a search found
     const i = jump ? msgs.findIndex(m => m.id === jump) : -1

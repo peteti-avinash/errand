@@ -82,6 +82,34 @@ def read(text: str) -> dict | None:
     return {"every": int(every), "at": f"{h:02d}:{mi:02d}", "day": day, "task": task}
 
 
+_PART = re.compile(r"^\W*(?:(?:no|ok(?:ay)?|please|and|actually|sorry)[\s,.]+)*(?:make|change|set|move|shift|switch|update|push)\s+(?:it|this|that|(?:the|this|my)\s+(?:loop|reminder|time|date|day))(?:\s+(?:to|for|on|at|be))*\s+(?P<x>[^?]{1,40}?)(?:\s+(?:instead|please|now))*\W*$", re.I)
+
+
+def partly(text: str, loop: dict) -> dict | None:
+    """"Change it to 2nd" or "make it 8 pm": the rest stays as it was. The model said that it had changed it, and nothing had changed."""
+    m = _PART.match(text)
+    if not m or not loop.get("every") or not loop.get("at"):
+        return None
+    x, new = m["x"], {"every": loop["every"], "at": loop["at"], "day": loop["day"], "task": "make it"}
+    if c := re.search(rf"\b{_CLOCK}", x if re.search(r"\b(?:at|around|by)\b", x, re.I) or re.search(r"\d\s*(?:am|pm|a\.m|p\.m|o'?clock)|\d[:.]\d\d", x, re.I) else "", re.I):
+        h, mi, half = c.groups()[:3] if c[1] else c.groups()[3:]
+        h, half = int(h), (half or "").lower()
+        h = h % 12 + 12 if half.startswith("p") and h <= 12 else 0 if half.startswith("a") and h == 12 else h
+        if h > 23 or int(mi or 0) > 59:
+            return None
+        new["at"], x = f"{h:02d}:{int(mi or 0):02d}", x[:c.start()] + " " + x[c.end():]
+    days = [d for d in DAYS if re.search(rf"\b{d}s?\b", x, re.I)]
+    if days:
+        new.update(day=",".join(days), every=7 * 86400 if len(days) == 1 else 86400)
+        x = re.sub(rf"\b(?:{'|'.join(DAYS)})s?\b", " ", x, flags=re.I)
+    elif (n := _DATES.search(x)) and (loop["day"] or "").startswith("m") and (loop["day"] or "")[1:2].isdigit():
+        new["day"] = ",".join(f"m{min(31, int(d))}" for d in re.findall(r"\d+", n[0]) if int(d)) or "m31"
+        x = x[:n.start()] + " " + x[n.end():]
+    if re.sub(r"\b(?:on|at|the|of|and|every|each|month|week)\b|[^\w]+", "", x, flags=re.I) or all(new[k] == loop[k] for k in ("every", "at", "day")):
+        return None  # something else is said there
+    return new
+
+
 def following(loop: dict, after: float) -> float:
     """When it runs next, by the clock on the wall, also when the clocks change."""
     if not loop["at"]:

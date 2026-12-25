@@ -18,13 +18,14 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from . import about as about_me, agenda, aloud, batch, cinema, cricket, exam, facts, films, buys, charts, days, down, differ, files, flash, goals, greetings, handles, lists, loops, chance, here, holidays, logbook, percent, make, mini, mixed, metals, money, notes, once, owed, panels, paths, phrases, promises, quiz, rail, shoplist, roads, setoff, shares, small, spent, studio, sums, tables, tidy, timed, totals, versus, unable, video, watch, weather
+from . import about as about_me, agenda, aloud, batch, cinema, cricket, exam, facts, films, flights, buys, charts, days, down, differ, files, flash, goals, greetings, handles, lists, loops, chance, here, holidays, logbook, percent, make, mini, mixed, metals, money, notes, once, owed, panels, paths, phrases, promises, quiz, rail, shoplist, roads, setoff, shares, small, spent, studio, sums, tables, tidy, timed, totals, tubename, versus, unable, video, watch, weather
 from .agent.dates import days_before
 from .agent.scripts import goes_on_in, writes_in, left_over, same_in, garbled, heard, missing, own_letters, strayed, translates
 from .agent.loop import WALLED, Run, engines
 from .agent.gate import COMMIT_URL
 from .browser.sites import site_of, is_search
-from .agent.tools import would_look, NO_SEARCHING, no_repeats, ONE_LIST, ONE_TABLE, FROM_MEMORY, MEMORY_CHIP, TRIP_NOTE, settles, looks_up, only_a_plan, from_the_head, learns, LEARN_NOTE, REVIEWS, fact_after, ABOUT_ME, HELP, HELP_TRY, MORE_ABOUT, helps_with, link, BRIEF, among, home, compares, door, open_search, outdated, wish, ASKED_OF, CALCULATE, FILES, ONE_PART, about_the_file, SWITCH, THING, about_the_thing, another_matter, fitting, wants_the_web, asks, its_own, recommends, wants_news, ABOUT_IT, AFTER, LOGIN, NEXT_STEP, TOOLS, WHICH_ONE, carries_on, from_user, for_the_browser, made_up, new_prices, next_fact, chosen, lines_of, of_no_use, refines, JOIN, JOINED, needs_looking_up, nudge, plain_fact, offered, promised, right_days, says_it_remembered, subject, system_prompt, tidied, BACK, IT_BACK, WHOLE, said_once, sums_up
+from .agent.mixed import typed
+from .agent.tools import apart, would_look, NO_SEARCHING, no_repeats, ONE_LIST, ONE_TABLE, FROM_MEMORY, MEMORY_CHIP, TRIP_NOTE, settles, looks_up, only_a_plan, from_the_head, learns, LEARN_NOTE, REVIEWS, fact_after, ABOUT_ME, HELP, HELP_TRY, MORE_ABOUT, helps_with, link, BRIEF, among, home, compares, door, open_search, outdated, wish, ASKED_OF, CALCULATE, FILES, ONE_PART, about_the_file, SWITCH, THING, about_the_thing, another_matter, fitting, wants_the_web, asks, its_own, recommends, wants_news, ABOUT_IT, AFTER, LOGIN, NEXT_STEP, TOOLS, WHICH_ONE, carries_on, from_user, for_the_browser, made_up, new_prices, next_fact, chosen, lines_of, of_no_use, refines, JOIN, JOINED, needs_looking_up, nudge, plain_fact, offered, promised, right_days, says_it_remembered, subject, system_prompt, tidied, BACK, IT_BACK, WHOLE, said_once, sums_up
 from .browser.session import KEEP, Browser, BrowserError
 from .db import DB
 from .learn import builder
@@ -457,7 +458,7 @@ class Core:
                 if later := past and (once.before_it(last, past[-1]["content"], earlier=(told := " ".join(m["content"] for m in past[-6:-1]))) or once.at_it(last, past[-1]["content"], told)) or once.read(when):
                     return self._later(chat_id, later, mode, last)
                 asked = next((m["content"] for m in reversed(self.messages(chat_id)) if m["role"] == "user" and m["id"] < a.id and not m["meta"].get("loop")), "") if a.id else ""
-                again = loops.read(last)
+                again = loops.read(last) or (loops.partly(last, mine[-1]) if mine else None)
                 if w := watch.read(again["task"] if again else last, asked):
                     again = {"every": watch.EVERY, "at": None, "day": None, **(again or {}), **w}
                 if again:
@@ -542,7 +543,7 @@ class Core:
                 return
             if mode != "browse" and (self._days(chat_id, last, loop, before) or self._sums(chat_id, last, loop, before) or self._lists(chat_id, last, loop, before)):
                 return
-            if mode == "auto" and (await self._holiday(chat_id, last, loop) or await self._weather(chat_id, last, loop) or await self._money(chat_id, last, loop) or await self._down(chat_id, last, loop) or await self._set_off(chat_id, last, loop) or await self._versus(chat_id, last, loop) or await self._road(chat_id, last, loop) or await self._match(chat_id, last, loop) or await self._cinema(chat_id, last, loop) or await self._from_wikidata(chat_id, last, loop)):
+            if mode == "auto" and (await self._holiday(chat_id, last, loop) or await self._weather(chat_id, last, loop) or await self._money(chat_id, last, loop) or await self._down(chat_id, last, loop) or await self._set_off(chat_id, last, loop) or await self._versus(chat_id, last, loop) or await self._road(chat_id, last, loop) or await self._match(chat_id, last, loop) or await self._tube_name(chat_id, last) or await self._cinema(chat_id, last, loop) or await self._from_wikidata(chat_id, last, loop)):
                 return
             last = rail.again(last, [m["content"] for m in before if m["role"] == "user"][-6:]) or last if before and mode != "chat" else last
             if mode != "chat" and home() == "in" and not link(last):
@@ -568,7 +569,7 @@ class Core:
             asked_before = next((m["content"] for m in reversed(before) if m["role"] == "user"), "")
             if mode != "chat" and not loop and (not skill or skill["name"] == "news-brief") and before and before[-1]["meta"].get("run") and check.complaint(last):  # "no, I meant laptops"
                 return await self._put_right(chat_id, last, said, before)
-            if mode != "chat" and not loop and home() == "in" and not link(last) and not (skill and skill.get("own")) and (metals.read(last, self._lives()) or cinema.read(last, self._lives())):  # the page with the figures is known: no search, and no model that makes one up
+            if mode != "chat" and not loop and home() == "in" and not link(last) and not (skill and skill.get("own")) and (metals.read(last, self._lives()) or cinema.read(last, self._lives()) or flights.read(last) or flights.stay(last)):  # the page with the figures is known: no search, and no model that makes one up
                 return await self._browse(chat_id, last, said, words=last, anew=True)
             if mode != "chat" and not loop and not link(last) and not (skill and skill.get("own")) and (x := exam.read(last, bool(skill and skill["name"] == "learn-a-topic"), before[-1]["meta"].get("exam") if before else None)):
                 return await self._browse(chat_id, last, said, skill=skill, words=last, anew=True, about=x)
@@ -632,6 +633,8 @@ class Core:
             if mode == "auto" and before and not just and not next_step and not skill and (BACK.search(last) or IT_BACK.match(last)) and (for_the_browser(last) or needs_looking_up(last) and asks(last)):
                 whole = await self._whole(before, last)
                 look, unclear, last = bool(whole), not whole, whole or last  # unclear: the chat model has heard it all, and can search or ask
+                if look and await self._from_wikidata(chat_id, last, loop):  # "and its population": now that it says of what
+                    return
             talk, papers = (history, "") if loop else self.projects.with_papers(chat_id, last, history)
             if mode == "browse" or (mode == "auto" and not (memory and not next_step) and (studio.wants(last) or look or next_step or named or door(last) or for_the_browser(last) and not unclear or recommends(last) or compares(last) or (asks(last) and needs_looking_up(last) and not unclear and not may_hold(papers, last)) or (skill and skill["web"]))):  # "now search for ..." needs no thinking about whether to browse
                 return await self._browse(chat_id, last, said, skill=skill, words=last, fresh=bool(loop))
@@ -658,6 +661,8 @@ class Core:
                 if (got := await self._by_own_writer(chat_id, name, lang, [*msgs, {"role": "user", "content": f"(Note from the app, not the user: write the answer in correct, natural {lang}, in the {lang} script only.)"}])) and not strayed(got[0], last):
                     text, rep = got
                     return self.add_message(chat_id, "assistant", text, model=rep.model, provider=rep.provider, local=True, tokens=rep.input + rep.output, **self._slow(rep.provider, time.time() - began, rep.model), **({"loop": loop} if loop else {}))
+            if lang := typed(last, [m["content"] for m in history[:-1] if m["role"] == "user"][-1:]):  # "naku oka joke cheppu" got an English joke
+                msgs.append({"role": "user", "content": f"(Note from the app, not the user: they write {lang} in English letters. Answer in simple everyday {lang}, also in English letters, not in English. A joke or a story has to be one that works in {lang}.)"})
             if span := timed.wanted(last):
                 msgs.append({"role": "user", "content": timed.note(span)})
             wrote: list[str] = []
@@ -1283,7 +1288,7 @@ class Core:
         self.emit("status", chat=chat_id, text="Looking at the forecast…")
         for again in (True, False):
             try:
-                got = await weather.answer(q, self.transport)
+                got = await weather.answer({**q, "said": text}, self.transport)
                 break
             except (httpx.HTTPError, KeyError, ValueError, IndexError) as e:
                 log.warning("weather: %s", type(e).__name__)
@@ -1884,6 +1889,21 @@ class Core:
         self.add_message(chat_id, "assistant", got[0], films=q, source={"name": "Wikipedia", "url": got[1]}, **({"loop": loop} if loop else {}))
         return True
 
+    async def _tube_name(self, chat_id: int, text: str) -> bool:
+        """"Is the YouTube name QuietQuill taken?" False: something else, or YouTube did not say."""
+        name = tubename.read(text)
+        if not name or (self.browser.test_map and not self.transport):
+            return False
+        self.emit("status", chat=chat_id, text="Looking at YouTube…")
+        try:
+            said = await tubename.answer(name, self.transport)
+        except httpx.HTTPError as e:
+            log.warning("youtube name: %s", type(e).__name__)
+            return False
+        if said:
+            self.add_message(chat_id, "assistant", said, source={"name": "YouTube", "url": f"https://www.youtube.com/@{name}"})
+        return bool(said)
+
     async def _match(self, chat_id: int, text: str, loop: int | None) -> bool:
         """"Who won the last India match?" from Wikipedia. False: something else, or not clear there, so the browser may try."""
         old = [m for m in self.messages(chat_id) if m["role"] == "assistant"]
@@ -1948,6 +1968,9 @@ class Core:
                 self.emit("remembered", chat=chat_id, id=r["id"], text=t)
 
     def _keep_fact(self, chat_id: int, fact: str) -> None:
+        for one in apart(fact)[:-1]:  # "my name is Arjun and I am vegetarian" was one note, and "forget that I am vegetarian" took the name with it
+            self._keep_fact(chat_id, one)
+        fact = apart(fact)[-1]
         self.noted += 1
         self.habits.better_said(fact)
         if not self.db.one("SELECT 1 FROM memories WHERE lower(text)=lower(?)", fact):  # an old one is not offered for "undo"
@@ -2222,7 +2245,7 @@ class Core:
             x = mine[-1]
             nxt = loops.following({**a, "last": now}, now)
             self.db.run("UPDATE loops SET every=?, at=?, day=?, next=? WHERE id=?", a["every"], a["at"], a["day"], nxt, x["id"])
-            self.add_message(chat_id, "assistant", f"Changed: “{x['task']}” now runs {loops.in_words(a)}. Next at {time.strftime('%H:%M', time.localtime(nxt))}.", loop=x["id"])
+            self.add_message(chat_id, "assistant", f"Changed: “{x['task']}” now runs {loops.in_words(a)}. Next {once.spoken(nxt)}.", loop=x["id"])
             self.emit("loops")
             return
         if loops.changes(a):  # "do this every morning" is about the last request

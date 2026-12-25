@@ -45,3 +45,18 @@ def in_english(text: str) -> str:
             k = {"k": "000", "h": "000", "t": "000", "l": "00000"}.get((n["k"] or " ")[0].lower(), "") if n else ""
             return f"best {cheap}{x}" + (f" under {n['n'].replace(',', '')}{k}" if n else "")
     return text
+
+
+_TE = re.compile(r"(?<!\w)(?:naku|naaku|nenu|naa|meeru|miru|meeku|neeku|niku|nuvvu|oka|okati|cheppu|cheppandi|chepandi|cheppagalava|enti|emiti|yenti|ela|elaa|ekkada|eppudu|enduku|endhuku|kavali|undi|undhi|unnaya|unnayi|ledu|ledhu|cheyyi|cheyyandi|cheyali|ivvu|ivvandi|gurinchi|baga|bagundi|bagunda|inka|inko|inkoti|inkokati|matladu|telusa|telusu|ante|kuda|ivala|eeroju|repu|ninna|evaru|manchi|chala)(?!\w)", re.I)
+_HI = re.compile(r"(?<!\w)(?:mujhe|mujhko|mera|meri|mere|tum|aap|kya|kaise|kaisa|kaisi|kyu|kyun|kyon|hai|hain|nahi|nahin|batao|bataiye|bata|sunao|suna|chahiye|karo|karna|karu|karun|aur|ek|kal|aaj|accha|acha|achha|kuch|kaha|kahan|kab|kaun|kitna|kitne|kitni|samjhao|bolo|dusra|dusri|phir|thoda|matlab|yaar)(?!\w)", re.I)
+
+
+def typed(text: str, before: list[str] = ()) -> str:
+    """Telugu or Hindi in English letters, or nothing. One word is enough when the message before was written like that: "inkoti"."""
+    if len(text) > 400 or not text.isascii() or re.search(r"\b(?:in|to) english\b|\btranslat|\bmeans?\b|\bmeaning\b", text, re.I):
+        return ""
+    te, hi = len(_TE.findall(text)), len(_HI.findall(text))
+    if max(te, hi) < 2:
+        old = typed(before[-1]) if before and len(text.split()) <= 5 else ""
+        return old if old and (te if old == "Telugu" else hi) else ""
+    return "Telugu" if te > hi else "Hindi"

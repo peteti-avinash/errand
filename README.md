@@ -22,8 +22,8 @@ Free, open source, and it runs on your own computer.
 
 Chatbots tell you how to do something. Errand goes and does it: it searches, compares, fills in forms and follows up, in a browser window that you can see and take over at any moment. Before it pays, sends, books or deletes anything, it asks you.
 
-- **Yours.** Chats, memory and passwords stay on your computer. No account, no subscription, no tracking.
-- **Any AI you like.** A free local model through [Ollama](https://ollama.com), or your own key for OpenAI, Claude, Gemini, Groq, OpenRouter, Mistral, NVIDIA and others.
+- **Yours.** Chats, memory and passwords are kept on your computer. No account, no subscription, no tracking.
+- **Any AI you like.** A free local model through [Ollama](https://ollama.com), or your own key for OpenAI, Claude, Gemini, Groq, OpenRouter, Mistral, NVIDIA and others. With a local model, no AI service sees your words. With a key, the text it works on goes to that service.
 - **Right before clever.** Sums, dates, prices, train times and showtimes are read or worked out by code. The model does not get to guess them.
 - **It learns.** It remembers what you like, turns mistakes into lessons, and looks for its own weak spots while you are away.
 

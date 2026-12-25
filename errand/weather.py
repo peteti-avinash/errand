@@ -51,6 +51,8 @@ def read(text: str, last: dict | None = None) -> dict | None:
     place = m[1] if m else re.sub(r"\b(?:weather|temperature|forecast|humidity|umbrella|rain\w*|snow\w*|hot|cold|sunny|windy|cloudy|what(?:['’]?s)?|whats|hows|how(?:['’]?s)?|will|going|gonna|chance|any|need|do|does|i|an?|carry|take|should|tell|me|give|show|check|get|current|hey|hi|today['’]?s|report|update|outside|here|my|city|area)\b", " ", rest, flags=re.I)
     place = re.sub(rf"(?:^|\s|,)+{_POLITE}(?=\s|$|,)", " ", re.sub(r"[?!.]+$", "", place.strip()), flags=re.I)
     place = " ".join(place.split()).strip(" ,.?!")
+    if len(place) < 2 and last and last.get("place"):  # "should I carry an umbrella?", right after the weather in Hyderabad
+        return {"place": last["place"], "when": when or last.get("when", ""), **({"at": last["at"]} if last.get("at") else {})}
     return {"place": place if len(place) > 1 and len(place.split()) <= 5 else "", "when": when, **({"odd": True} if len(place.split()) > 5 else {})}
 
 
@@ -137,4 +139,8 @@ async def answer(q: dict, transport=None) -> tuple[str, dict] | None:
     if first == 0:
         out.append(f"Now: {SKY.get(now['weather_code'], 'mixed')}, {now['temperature_2m']:.0f} {deg} (feels like {now['apparent_temperature']:.0f} {deg}), humidity {now['relative_humidity_2m']:.0f}%, wind {now['wind_speed_10m']:.0f} {'mph' if us else 'km/h'}.")
     out.append("\n".join(f"- {called(i)}: {day(i)}" for i in range(first, min(first + n, len(d["time"])))) if n > 1 else f"{called(first)}: {day(first)}.")
+    wet = [x for x in d["precipitation_probability_max"][first:first + max(1, n)] if x is not None]
+    if wet and (m := re.search(r"\bumbrella\b|\b(?:will it|is it going to|going to|gonna|does it|should i)\b.*\brain", q.get("said", ""), re.I)):  # a yes or no first, then the figures
+        top, take = max(wet), m[0].lower() == "umbrella"
+        out.insert(0, (f"Yes, take one: up to {top}% chance of rain." if take else f"Probably yes: up to {top}% chance of rain.") if top >= 50 else f"Better take one, to be safe: {top}% chance of rain." if take and top >= 25 else f"Maybe: {top}% chance of rain." if top >= 25 else f"No{', you do not need one' if take else ', it looks dry'}: {top}% chance of rain.")
     return "\n\n".join([*out, "Source: [Open-Meteo](https://open-meteo.com)"]), {**{k: p.get(k) for k in ("name", "admin1", "country", "country_code", "latitude", "longitude")}, "full": full}

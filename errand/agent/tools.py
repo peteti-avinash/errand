@@ -76,6 +76,8 @@ NO_SEARCHING = re.compile(r"\b(?:from|with|by|using)\s+(?:only\s+)?(?:what you (
 
 def from_the_head(text: str) -> bool:
     """"I want to learn guitar, make a weekly plan": the model writes it. Offered the browser, it went looking for guitar courses for a minute and more."""
+    if meal(text):
+        return True
     return len(text) < 600 and bool(_WRITTEN.search(text)) and not _FROM_OUTSIDE.search(text)
 
 
@@ -311,6 +313,8 @@ FEES = re.compile(rf"\b(?:fees?|penalty|toll|challan|stamp duty)\s+(?:for|of|to|
 def needs_looking_up(text: str) -> bool:
     """A question about recent facts in the world. An answer from memory would be a year or more old, whatever the model thinks."""
     text = re.sub(r"\b(suggest|recommend|tell|give|show|get|find)\s+(?:me|us)\b", r"\1", text, flags=re.I)
+    if meal(text):
+        return False
     if re.search(r"\b(?:what|which)(?:['’]?s| is)?\s+(?:the\s+)?(?:(?:current|today['’]?s?)\s+)?(?:day|date|time|year|month)\b(?!.*\bin\s+[A-Za-z])", text, re.I):
         return False  # the clock of this computer knows
     return bool((FRESH.search(text) or PLANS.search(text) or FEES.search(text)) and re.match(_LEAD + r"(?:who|what|when|which|how much|how many|is|are|did|does|has|have|suggest|recommend|list|give|show|tell|top|best)\b", text, re.I)
@@ -354,8 +358,19 @@ def wants_news(text: str) -> bool:
     return len(text) <= 160 and WANTS_NEWS.search(text) is not None and not _NOT_NEWS.search(text)
 
 
+_MEAL = re.compile(r"\b(?:suggest|recommend|give|tell|need|want|ideas?|what (?:should|can|to|shall)|something)\b.*\b(?:breakfast|lunch|dinner|tiffin|snacks?|meals?|dish(?:es)?|cook|eat|recipes?)\b|\b(?:breakfast|lunch|dinner|tiffin|snack|meal) ideas?\b", re.I)
+_OUT = re.compile(r"\b(?:restaurants?|cafes?|hotels?|places?|near(?:by)?|around here|order|deliver\w*|swiggy|zomato|website|online|link|video|youtube|price|under|buy|famous|city|visit|trip|travel|calories|in [A-Z]\w+)\b")
+
+
+def meal(text: str) -> bool:
+    """"Suggest a dinner for tonight" is a question for a head that knows what they like. It went through five websites for a minute, and came back with meat for a vegetarian."""
+    return len(text) <= 160 and bool(_MEAL.search(text)) and not _OUT.search(text)
+
+
 def recommends(text: str) -> bool:
     """"Suggest best vacation places in 2026": the first search results usually name them already."""
+    if meal(text):
+        return False
     plain = re.sub(r"\b(suggest|recommend|tell|give|show|get|find)\s+(?:me|us)\b", r"\1", text, flags=re.I)
     if len(text) <= 160 and not MORE.search(text) and _CHOICE.search(text) and not _OWN.search(text) and not wants_site(text) and not open_search(text)[0] and (
             re.match(_LEAD + r"(?:suggest|recommend|list|give|show|tell|find|best|top|good|cheapest|what (?:are|is)|which(?: is| are)?)\b", plain, re.I) and re.search(r"\b(?:suggest|recommend|best|top|good|popular|famous|cheapest)\b", plain, re.I)):
@@ -482,6 +497,15 @@ def plain_fact(text: str) -> str:
     return fact[:1].upper() + fact[1:300]
 
 
+_AND_I = re.compile(r"\s*(?:,|\band\b|,\s*and\b)\s+(?=(?:i['’]?m|i am|i live|i work|i study|i like|i love|i hate|i prefer|i have|i was born|i don['’]?t|my \w+(?: \w+)? is)\b)", re.I)
+
+
+def apart(fact: str) -> list[str]:
+    """"My name is Arjun and I am vegetarian": two facts, so that one can go without the other."""
+    parts = [p.strip() for p in _AND_I.split(fact)] if re.match(r"\W*(?:i|i['’]m|my)\b", fact, re.I) else [fact]
+    return [p[:1].upper() + p[1:] for p in parts] if len(parts) > 1 and all(len(p.split()) > 2 for p in parts) else [fact]
+
+
 def says_it_remembered(answer: str, text: str) -> bool:
     """"I've remembered that" although nothing was saved."""
     fact = _LEADIN.sub("", text)
@@ -539,9 +563,9 @@ _TALK = re.compile(r"^\W*(?:what|why|did|how|which|where|when|who|have you|are|i
 
 
 # Slips of the finger in the words that decide what happens. Only the order at the start and a few words that mean nothing else are corrected.
-_SLIPS = {"open": "opn|oepn|opne|oopen|opem|opan", "search": "serch|seach|searh|saerch|srch|sarch|seacrh|sreach|searchh", "play": "pla|paly|plya|plau|pley|ply", "scroll": "scrol|scrool|srcoll", "click": "clik|clck|cilck|klick",
+_SLIPS = {"best": "bst|bset|besst|beest", "open": "opn|oepn|opne|oopen|opem|opan", "search": "serch|seach|searh|saerch|srch|sarch|seacrh|sreach|searchh", "play": "pla|paly|plya|plau|pley|ply", "scroll": "scrol|scrool|srcoll", "click": "clik|clck|cilck|klick",
           "download": "downlod|dowload|donwload|downlaod|dwnload", "summarise": "sumarise|sumarize|summerise|summerize|summarie", "check": "chek|chck|cehck", "continue": "contiue|contnue|continu|contine", "find": "fnd|fidn"}
-_ANY = {"every": "evry|evrey|everey|ervery|eveyr|evey|eveery", "the": "teh|hte", "please": "pl[sz]+|plese|pleas", "and": r"(?<!\d )nd", "minutes": "mintues|minuts|mintes|minutues", "hours": "huors|horus", "weather": "wether|wheather|weathr|wheater|waether|weater|wethr", "tomorrow": "tomorow|tommorow|tommorrow|tomarrow|tomorro|tommorro|2moro|2morrow", "today": "todya|tday|2day"}
+_ANY = {"every": "evry|evrey|everey|ervery|eveyr|evey|eveery", "the": "teh|hte", "please": "pl[sz]+|plese|pleas", "and": r"(?<!\d )nd", "minutes": "mintues|minuts|mintes|minutues", "hours": "huors|horus", "weather": "wether|wheather|weathr|wheater|waether|weater|wethr", "phone": "fone|phne|pone|fon", "phones": "fones", "under": "undr|undar|uder", "mobile": "moblie|mobil|mobail", "laptop": "labtop|laptap|leptop|laptp", "remind": "remaind|reminde|remnd", "suggest": "sugest|suggst|sugggest|sujest", "tomorrow": "tmrw|tmrow|tomorow|tommorow|tommorrow|tomarrow|tomorro|tommorro|2moro|2morrow", "today": "todya|tday|2day"}
 
 
 def tidied(text: str) -> str:
@@ -906,13 +930,19 @@ _IN_SHOPS = r"amazon|flipkart|ebay|meesho|snapdeal|ajio|nykaa"
 _PRICE_WORDS = re.compile(r"\b(?:compare|comparison|price|prices|cost|costs|cheap\w*|cheapest|lowest|costly|expensive|best deal|better deal)\b", re.I)
 
 
+_MADE_BY = re.compile(r"\b(?:samsung|galaxy|iphone|ipad|airpods|macbook|apple watch|redmi|xiaomi|poco|realme|oneplus|nothing phone|pixel|vivo|iqoo|oppo|motorola|moto|infinix|tecno|lava|nokia|sony|boat|jbl|bose|noise|boult|oneplus|asus|acer|lenovo|hp|dell|lg|playstation|ps5|xbox|kindle|canon|nikon|gopro)\b", re.I)
+_ONE_PRICE = re.compile(r"^\W*(?:(?:what(?:['’]?s| is)?|tell me|show me|check|find)\s+(?:me\s+)?(?:the\s+)?)?(?:(?:current |latest )?(?:price|cost|rate)\s+(?:of|for)\s+(?:the\s+|an?\s+)?[\w .+-]{3,50}|[\w .+-]{3,50}\s(?:price|cost|rate)(?:\s+(?:in india|now|today))*|how much (?:is|does|for)\s+(?:the\s+|an?\s+)?[\w .+-]{3,50}?(?:\s+cost)?)\W*$", re.I)
+
+
 def price_in_shops(text: str) -> tuple[str, list[str]] | None:
     """"Compare the price of X on amazon and flipkart", "is X cheaper on flipkart or amazon": the thing, and the shops."""
     shops = list(dict.fromkeys(s.lower() for s in re.findall(rf"\b({_IN_SHOPS})(?:\.(?:in|com))?\b", text, re.I)))
-    if len(text) > 200 or not _PRICE_WORDS.search(text) or re.search(r"\b(?:shares?|stocks?|market cap|revenue|jobs?|salary|delivery|fees?|account|gift cards?)\b", text, re.I) or MORE.search(re.sub(rf"\b(?:and|or|vs\.?|versus)\s+(?:on\s+|in\s+)?(?={_IN_SHOPS})", " ", text, flags=re.I)):
+    if len(text) > 200 or not _PRICE_WORDS.search(text) or re.search(r"\b(?:used|second[- ]hand|refurbished|shares?|stocks?|market cap|revenue|jobs?|salary|delivery|fees?|account|gift cards?)\b", text, re.I) or MORE.search(re.sub(rf"\b(?:and|or|vs\.?|versus)\s+(?:on\s+|in\s+)?(?={_IN_SHOPS})", " ", text, flags=re.I)):
         return None
     if not shops and home() == "in" and re.search(r"\b(?:compare|comparison of)\s+(?:the\s+)?prices?\s+(?:of|for)\b|\bwhere\b.*\bcheap(?:est|er)\b", text, re.I) and not re.search(r"\b(?:flights?|hotels?|petrol|gold|silver|tickets?|rent)\b", text, re.I):
         shops = ["amazon", "flipkart"]
+    if not shops and home() == "in" and _ONE_PRICE.match(text) and re.search(r"\d", text) and _MADE_BY.search(text):  # "samsung s26 price" wandered through a maker's website for a minute
+        shops, text = ["amazon", "flipkart"], re.sub(r"\bin india\b|\bnow\b|\btoday\b", " ", text, flags=re.I)
     if len(shops) < 2:
         return None
     t = re.sub(rf"\b(?:(?:on|in|at|from|between|of|for)\s+)?(?:both\s+)?(?:{_IN_SHOPS})(?:\.(?:in|com))?\b(?:\s*(?:,|and|or|vs\.?|versus|&)\s*(?=\W*(?:on|in|at)?\s*(?:{_IN_SHOPS})))?", " ", text, flags=re.I)

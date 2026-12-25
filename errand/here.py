@@ -180,12 +180,15 @@ def walk(home: Path, inside: str = "", seconds: float = 6, most: int = 400_000):
                     if e.name.startswith(".") or e.is_symlink():
                         continue
                     if e.is_dir(follow_symlinks=False):
-                        if e.name not in _SKIP:
+                        if e.name not in _SKIP and not e.name.startswith("_") and "cache" not in e.name.lower():
                             todo.append(Path(e.path))
                     elif e.is_file(follow_symlinks=False):
                         yield e
         except OSError:
             continue
+
+
+_CODE = re.compile(r"\.(?:py|pyc|js|jsx|ts|tsx|mjs|go|rs|c|h|cc|cpp|hpp|java|kt|rb|php|sh|css|scss|map|lock|o|so|class|log|out|toml|ya?ml|json|sum|mod|patch|diff|snap|test)$", re.I)
 
 
 def find(home: Path, q: dict, most: int = 10) -> list[dict]:
@@ -202,6 +205,8 @@ def find(home: Path, q: dict, most: int = 10) -> list[dict]:
         s = e.stat(follow_symlinks=False)
         exact = all(re.search(rf"(?<![^\W_]){re.escape(w)}(?![^\W\d_])", name) for w in q["x"])
         got.append((exact, sum(hits), s.st_mtime, {"path": e.path, "name": e.name, "size": s.st_size, "at": s.st_mtime}))
+    if not ends and any(not _CODE.search(g[3]["name"]) for g in got):  # "find my resume" is a document, and not resume.go in a program
+        got = [g for g in got if not _CODE.search(g[3]["name"])]
     got.sort(key=lambda g: g[:3], reverse=True)
     return [g[3] for g in got[:most]]
 

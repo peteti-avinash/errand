@@ -75,6 +75,9 @@ def spans(text: str) -> str:
     return "\n".join(lines)
 
 
+_REST = re.compile(r"\b(?:left ?over|left|remaining|remainder|balance|buffer|spare|to spare|saved)\b[^\d\n|]{0,25}?(?P<n>\d[\d,]*(?:\.\d+)?)", re.I)
+
+
 def right(text: str, known: str = "") -> str:
     """Corrects the total of a table whose rows can be added up. known: what the user said. If the rows are not theirs, only a small slip is corrected: a table may show just the largest parts of a whole."""
     if re.search(r"\btotal\b", text, re.I) and re.search(r"\d\s*(?:–|—|-|to)\s*(?:₹|\$|€|£|Rs\.?)?\s*\d", text):
@@ -109,6 +112,11 @@ def right(text: str, known: str = "") -> str:
             cells[k] = _FIGURE.sub(new, cells[k], count=1)
             lines[i] = re.match(r"\s*", line)[0] + "|" + "|".join(cells) + "|"
     out = "\n".join(lines)
+    for old, (v, like) in wrong.items():  # "Leftover: 3,050" of 10,000, when the total turned out to be 7,000 and not 6,950
+        for m in reversed(list(_REST.finditer(out))):
+            rest, was = float(m["n"].replace(",", "")), float(old.replace(",", ""))
+            if any(abs(b - was - rest) < .5 for b in theirs | {float(x.replace(",", "")) for x in _FIGURE.findall(out)} if b > v):
+                out = out[:m.start("n")] + _written(rest + was - v, [m["n"]]) + out[m.end("n"):]
     for old, (v, like) in wrong.items():  # "so you spend 20,500 a month"
         n = float(old.replace(",", ""))
         shown = {old, f"{n:,.0f}", f"{n:.0f}"} if n % 1 == 0 else {old}
